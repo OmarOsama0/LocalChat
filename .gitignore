@@ -1,0 +1,21 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python bytecode cache
+__pycache__/
+*.pyc
+
+# SQLite database files (created at runtime from server/schema.sql)
+*.db
+*.sqlite
+*.sqlite3
+
+# Secrets / local settings
+.env
+
+# Editor and OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

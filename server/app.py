@@ -1,13 +1,32 @@
 import os
+import secrets
 
-from flask import Flask, redirect, render_template, session, url_for
+from flask import Flask, g, redirect, render_template, request, session, url_for
 
 from server.auth import auth_bp
 from server.database import init_db
 from protocols.http_protocol import http_bp
-from protocols.socket_protocol import socketio, start_metrics_broadcaster
+from protocols.socket_protocol import socketio, start_metrics_broadcaster, disconnect_user
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def load_secret_key(instance_path):
+    env_key = os.environ.get("SECRET_KEY")
+    if env_key:
+        return env_key
+
+    key_file = os.path.join(instance_path, "secret_key")
+    if os.path.exists(key_file):
+        with open(key_file, "r", encoding="utf-8") as f:
+            key = f.read().strip()
+        if key:
+            return key
+
+    key = secrets.token_hex(32)
+    with open(key_file, "w", encoding="utf-8") as f:
+        f.write(key)
+    return key
 
 
 def create_app(test_config=None):
@@ -17,20 +36,17 @@ def create_app(test_config=None):
         template_folder=os.path.join(ROOT, "client", "templates"),
         static_folder=os.path.join(ROOT, "client", "static"),
     )
+    os.makedirs(app.instance_path, exist_ok=True)
+
     app.config.from_mapping(
-    SECRET_KEY=os.environ.get(
-        "SECRET_KEY",
-        "localchat-development-only"
-    ),
-    DATABASE=os.path.join(app.instance_path, 'flaskr.sqlite'),
-)
+        SECRET_KEY=load_secret_key(app.instance_path),
+        DATABASE=os.path.join(app.instance_path, 'flaskr.sqlite'),
+    )
 
     if test_config is None:
         app.config.from_pyfile('config.py', silent=True)
     else:
         app.config.from_mapping(test_config)
-
-    os.makedirs(app.instance_path, exist_ok=True)
 
     app.json.ensure_ascii = False
 
@@ -45,6 +61,18 @@ def create_app(test_config=None):
         ping_timeout=5,
     )
     start_metrics_broadcaster()
+
+    @app.before_request
+    def remember_user_logging_out():
+        if request.path == "/api/logout":
+            g.logging_out_user_id = session.get("user_id")
+
+    @app.after_request
+    def disconnect_sockets_after_logout(response):
+        user_id = g.pop("logging_out_user_id", None)
+        if user_id is not None and response.status_code < 400:
+            disconnect_user(user_id)
+        return response
 
     @app.route('/')
     def home():

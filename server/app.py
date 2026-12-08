@@ -18,9 +18,12 @@ def create_app(test_config=None):
         static_folder=os.path.join(ROOT, "client", "static"),
     )
     app.config.from_mapping(
-        SECRET_KEY='dev',
-        DATABASE=os.path.join(app.instance_path, 'flaskr.sqlite'),
-    )
+    SECRET_KEY=os.environ.get(
+        "SECRET_KEY",
+        "localchat-development-only"
+    ),
+    DATABASE=os.path.join(app.instance_path, 'flaskr.sqlite'),
+)
 
     if test_config is None:
         app.config.from_pyfile('config.py', silent=True)
@@ -38,7 +41,6 @@ def create_app(test_config=None):
     socketio.init_app(
         app,
         async_mode="threading",
-        cors_allowed_origins="*",
         ping_interval=3,
         ping_timeout=5,
     )

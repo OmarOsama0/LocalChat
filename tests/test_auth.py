@@ -1,9 +1,13 @@
 from flask import Flask
 from server.auth import auth_bp
+from server.database import init_db
 from uuid import uuid4
 
 app = Flask(__name__)
 app.secret_key = "temporary-testing-key"
+
+init_db()
+
 app.register_blueprint(auth_bp)
 
 client = app.test_client()

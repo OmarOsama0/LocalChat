@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request, session
 
-from server import messaging, metrics
+from server import database, messaging, metrics
 
 http_bp = Blueprint("http_protocol", __name__)
 
@@ -33,6 +33,13 @@ def poll_messages():
     except Exception:
         return jsonify({"success": False, "error": "Could not load messages"}), 500
     return jsonify({"success": True, "messages": messages})
+
+
+@http_bp.route("/api/users", methods=["GET"])
+def list_users():
+    if _require_user() is None:
+        return jsonify({"success": False, "error": "Not authenticated"}), 401
+    return jsonify({"success": True, "users": database.get_users()})
 
 
 @http_bp.route("/api/metrics", methods=["GET"])

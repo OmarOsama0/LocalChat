@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from flask import request, session
 from flask_socketio import SocketIO, emit, join_room
@@ -10,6 +11,10 @@ log = logging.getLogger(__name__)
 socketio = SocketIO()
 METRICS_ROOM = "metrics"
 _broadcaster_started = False
+
+_sids_lock = threading.Lock()
+_sid_user = {}
+_user_sids = {}
 
 
 def user_room(user_id):
@@ -24,17 +29,45 @@ def _deliver_live(message, recipient_ids):
 messaging.register_delivery_hook(_deliver_live)
 
 
+def _register_sid(user_id, sid):
+    with _sids_lock:
+        _sid_user[sid] = user_id
+        _user_sids.setdefault(user_id, set()).add(sid)
+
+
+def _unregister_sid(sid):
+    with _sids_lock:
+        user_id = _sid_user.pop(sid, None)
+        sids = _user_sids.get(user_id)
+        if sids is not None:
+            sids.discard(sid)
+            if not sids:
+                del _user_sids[user_id]
+
+
+def disconnect_user(user_id):
+    with _sids_lock:
+        sids = list(_user_sids.get(user_id, ()))
+    for sid in sids:
+        try:
+            socketio.server.disconnect(sid)
+        except Exception:
+            log.exception("Could not disconnect sid %s", sid)
+
+
 @socketio.on("connect")
 def handle_connect(auth=None):
     user_id = session.get("user_id")
     if user_id is None:
         return False
     join_room(user_room(user_id))
+    _register_sid(user_id, request.sid)
     metrics.socket_connected(request.sid)
 
 
 @socketio.on("disconnect")
 def handle_disconnect(reason=None):
+    _unregister_sid(request.sid)
     metrics.socket_disconnected(request.sid)
 
 

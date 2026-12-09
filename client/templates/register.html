@@ -15,5 +15,37 @@
     <p id="error" class="error"></p>
     <p><a href="/login">Already have an account?</a></p>
   </div>
+
+  <script>
+    const errorBox = document.getElementById("error");
+
+    async function register() {
+      errorBox.textContent = "";
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+
+      try {
+        const response = await fetch("/api/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await response.json();
+
+        if (response.status === 201 && data.success) {
+          window.location.href = "/login";
+        } else {
+          errorBox.textContent = data.error || "Registration failed";
+        }
+      } catch (err) {
+        errorBox.textContent = "Cannot reach the server";
+      }
+    }
+
+    document.getElementById("register-btn").addEventListener("click", register);
+    document.getElementById("password").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") register();
+    });
+  </script>
 </body>
 </html>

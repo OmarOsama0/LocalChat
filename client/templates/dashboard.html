@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LocalChat - Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="card">
+    <h1>Server Dashboard</h1>
+    <p>Live connections: <strong id="connections">-</strong></p>
+    <p>Messages per second: <strong id="mps">-</strong></p>
+    <p id="dash-status">connecting...</p>
+    <p><a href="/chat">Back to chat</a></p>
+  </div>
+
+  <script src="/static/socket.io.min.js"></script>
+  <script>
+    function showMetrics(m) {
+      document.getElementById("connections").textContent = m.active_connections;
+      document.getElementById("mps").textContent = Number(m.messages_per_second).toFixed(1);
+    }
+
+    // First values right away, over plain HTTP.
+    async function loadOnce() {
+      try {
+        const response = await fetch("/api/metrics");
+        if (response.ok) showMetrics(await response.json());
+      } catch (err) {}
+    }
+    loadOnce();
+
+    // Then live updates pushed by the server over Socket.IO.
+    const socket = io();
+
+    socket.on("connect", () => {
+      document.getElementById("dash-status").textContent = "live";
+      socket.emit("subscribe_metrics");   // runs again after every reconnect
+    });
+
+    socket.on("disconnect", () => {
+      document.getElementById("dash-status").textContent = "offline, reconnecting";
+    });
+
+    socket.on("metrics", showMetrics);
+
+    // Safety net: if pushes stop, refresh by HTTP every 2 seconds.
+    setInterval(loadOnce, 2000);
+  </script>
+</body>
+</html>

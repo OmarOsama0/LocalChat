@@ -1,0 +1,69 @@
+* { box-sizing: border-box; }
+
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  background: #f2f2f2;
+}
+
+.card {
+  max-width: 400px;
+  margin: 40px auto;
+  padding: 20px;
+  background: #fff;
+  border-radius: 8px;
+}
+
+input, button, textarea {
+  width: 100%;
+  padding: 12px;
+  margin: 6px 0;
+  font-size: 16px;
+}
+
+.error { color: #b00020; min-height: 1.2em; }
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #fff;
+}
+.topbar button { width: auto; margin: 0; }
+
+.chat-layout { display: flex; flex-wrap: wrap; }
+.sidebar { width: 100%; padding: 12px; }
+.conversation { width: 100%; padding: 12px; }
+
+@media (min-width: 700px) {
+  .sidebar { width: 250px; }
+  .conversation { flex: 1; }
+}
+
+#user-list { list-style: none; padding: 0; }
+#user-list li { padding: 12px; background: #fff; margin-bottom: 6px; border-radius: 6px; cursor: pointer; }
+
+#user-list li.selected { background: #cfe8ff; }
+
+#messages {
+  height: 50vh;
+  overflow-y: auto;
+  background: #fff;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 8px 12px;
+  margin: 4px 0;
+  border-radius: 10px;
+  white-space: pre-wrap;      /* keeps line breaks the user typed */
+  overflow-wrap: anywhere;    /* long words don't break the layout */
+}
+.bubble.mine { background: #d9fdd3; margin-left: auto; }
+.bubble.theirs { background: #eee; margin-right: auto; }
+
+.topbar select { width: auto; margin: 0; padding: 8px; font-size: 16px; }
+#status { font-size: 14px; margin: 0 8px; }

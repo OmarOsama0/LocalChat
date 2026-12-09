@@ -64,3 +64,6 @@ input, button, textarea {
 }
 .bubble.mine { background: #d9fdd3; margin-left: auto; }
 .bubble.theirs { background: #eee; margin-right: auto; }
+
+.topbar select { width: auto; margin: 0; padding: 8px; font-size: 16px; }
+#status { font-size: 14px; margin: 0 8px; }

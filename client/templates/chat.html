@@ -7,9 +7,16 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header class="topbar">
+    <header class="topbar">
     <span id="me-name">...</span>
-    <button id="logout-btn">Logout</button>
+    <span>
+      <select id="protocol-select">
+        <option value="http">HTTP polling</option>
+        <option value="socket">Socket.IO</option>
+      </select>
+      <span id="status"></span>
+      <button id="logout-btn">Logout</button>
+    </span>
   </header>
 
   <main class="chat-layout">
@@ -26,6 +33,7 @@
     </section>
   </main>
 
+    <script src="/static/socket.io.min.js"></script>
   <script src="/static/chat.js"></script>
 </body>
 </html>

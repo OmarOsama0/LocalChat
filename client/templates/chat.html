@@ -7,10 +7,24 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <h1>Chat (skeleton)</h1>
-  <div id="users"></div>
-  <div id="messages"></div>
-  <textarea id="message-input" placeholder="Type a message"></textarea>
-  <button id="send-btn">Send</button>
+  <header class="topbar">
+    <span id="me-name">...</span>
+    <button id="logout-btn">Logout</button>
+  </header>
+
+  <main class="chat-layout">
+    <aside class="sidebar">
+      <h2>Users</h2>
+      <ul id="user-list"></ul>
+    </aside>
+
+    <section class="conversation">
+      <div id="messages"></div>
+      <textarea id="message-input" placeholder="Type a message"></textarea>
+      <button id="send-btn">Send</button>
+    </section>
+  </main>
+
+  <script src="/static/chat.js"></script>
 </body>
 </html>

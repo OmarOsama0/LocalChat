@@ -22,3 +22,24 @@ input, button, textarea {
 }
 
 .error { color: #b00020; min-height: 1.2em; }
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #fff;
+}
+.topbar button { width: auto; margin: 0; }
+
+.chat-layout { display: flex; flex-wrap: wrap; }
+.sidebar { width: 100%; padding: 12px; }
+.conversation { width: 100%; padding: 12px; }
+
+@media (min-width: 700px) {
+  .sidebar { width: 250px; }
+  .conversation { flex: 1; }
+}
+
+#user-list { list-style: none; padding: 0; }
+#user-list li { padding: 12px; background: #fff; margin-bottom: 6px; border-radius: 6px; cursor: pointer; }

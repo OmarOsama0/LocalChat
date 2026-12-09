@@ -47,21 +47,25 @@ async function selectUser(userId) {
 }
 
 // Fetch messages after our cursor, add the new ones, then move the cursor.
+// Returns true if at least one new message was added.
 async function loadMessages() {
   const response = await fetch("/api/messages?since=" + lastSyncId);
-  if (!response.ok) return;
+  if (!response.ok) return false;
   const data = await response.json();
-  if (!data.success) return;
+  if (!data.success) return false;
 
+  let added = false;
   data.messages.forEach((msg) => {
     if (!messagesById.has(msg.message_id)) {
       messagesById.set(msg.message_id, msg);
+      added = true;
     }
   });
   // advance the cursor only after the whole batch was processed
   data.messages.forEach((msg) => {
     if (msg.sync_id > lastSyncId) lastSyncId = msg.sync_id;
   });
+  return added;
 }
 
 function isInCurrentConversation(msg) {
@@ -134,9 +138,23 @@ async function logout() {
 document.getElementById("logout-btn").addEventListener("click", logout);
 document.getElementById("send-btn").addEventListener("click", sendMessage);
 
+let polling = false;
+
+async function pollOnce() {
+  if (polling) return;          // don't start a request while the last one is still running
+  polling = true;
+  try {
+    if (await loadMessages()) render();
+  } catch (err) {
+    // server unreachable: ignore, the next tick will try again
+  }
+  polling = false;
+}
+
 (async function start() {
   if (await loadMe()) {
     await loadUsers();
     await loadMessages();
+    setInterval(pollOnce, 500);
   }
 })();

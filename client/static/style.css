@@ -43,3 +43,24 @@ input, button, textarea {
 
 #user-list { list-style: none; padding: 0; }
 #user-list li { padding: 12px; background: #fff; margin-bottom: 6px; border-radius: 6px; cursor: pointer; }
+
+#user-list li.selected { background: #cfe8ff; }
+
+#messages {
+  height: 50vh;
+  overflow-y: auto;
+  background: #fff;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 8px 12px;
+  margin: 4px 0;
+  border-radius: 10px;
+  white-space: pre-wrap;      /* keeps line breaks the user typed */
+  overflow-wrap: anywhere;    /* long words don't break the layout */
+}
+.bubble.mine { background: #d9fdd3; margin-left: auto; }
+.bubble.theirs { background: #eee; margin-right: auto; }

@@ -10,7 +10,7 @@ The server listens on 0.0.0.0:5000. Open `http://localhost:5000`, or from a phon
 
 ## Tests
     python -m tests.test_auth
-    python -m tests.benchmark   (server must be running)
+    python -m tests.live_test   (server must be running)
 
 ## Structure
 - `server/` app, auth, database, shared messaging logic, metrics

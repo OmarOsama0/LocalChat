@@ -10,6 +10,7 @@ Nothing is estimated: every number printed is measured in this run, and
 messages that never arrive are counted as lost, not left out silently.
 
 Experiment 1: latency of a private message, HTTP polling vs Socket.IO
+Experiment 2: throughput with 2, 4 and 8 clients sending at the same time
 """
 
 import argparse
@@ -174,18 +175,80 @@ def experiment_protocol_latency(args):
     return rows
 
 
+def run_throughput(protocol, k, args):
+    """k clients in a ring, each sends args.n messages to the next one as fast as
+    it can (waiting for each acknowledgement). Throughput = delivered messages per
+    second, from the common start until the last message arrived."""
+    users = [TestUser(args.base, f"t{i}") for i in range(k)]
+    for user in users:
+        user.start(protocol)
+    time.sleep(1)
+
+    sent = [[] for _ in range(k)]           # message ids each user sent
+    start_time = {}
+    barrier = threading.Barrier(k, action=lambda: start_time.setdefault("t", time.perf_counter()))
+
+    def sender(i):
+        target = users[(i + 1) % k]
+        barrier.wait()
+        for j in range(args.n):
+            payload = {"message_id": uuid.uuid4().hex, "receiver_id": target.user_id,
+                       "content": make_content(args.size, j)}
+            if users[i].send(protocol, payload):
+                sent[i].append(payload["message_id"])
+
+    threads = [threading.Thread(target=sender, args=(i,)) for i in range(k)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    last_arrival, delivered = None, 0
+    for i in range(k):
+        receiver = users[(i + 1) % k]
+        for message_id in sent[i]:
+            arrival = receiver.wait_for(message_id)
+            if arrival is not None:
+                delivered += 1
+                last_arrival = arrival if last_arrival is None else max(last_arrival, arrival)
+
+    for user in users:
+        user.close()
+
+    total = k * args.n
+    seconds = (last_arrival - start_time["t"]) if last_arrival else None
+    return {
+        "condition": f"{protocol}, {k} clients",
+        "messages": total,
+        "delivered": delivered,
+        "lost": total - delivered,
+        "seconds": round(seconds, 2) if seconds else "",
+        "msgs_per_s": round(delivered / seconds, 1) if seconds else "",
+    }
+
+
+def experiment_throughput(args):
+    rows = [run_throughput(protocol, k, args)
+            for protocol in ("socket", "http") for k in args.clients]
+    print_table("Experiment 2: throughput vs number of clients", rows)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description="LocalChat performance experiments")
     parser.add_argument("--base", default="http://127.0.0.1:5000", help="server address")
     parser.add_argument("--n", type=int, default=20, help="messages per condition (at least 10)")
     parser.add_argument("--size", type=int, default=100, help="message size in characters")
     parser.add_argument("--label", default="", help="setup note, e.g. distance from the router")
+    parser.add_argument("--clients", default="2,4,8", help="client counts for experiment 2")
     args = parser.parse_args()
     if args.n < 10:
         parser.error("--n must be at least 10")
+    args.clients = [int(k) for k in args.clients.split(",")]
 
     print(f"Server {args.base}, {args.n} messages per condition, {args.size} characters each")
     experiment_protocol_latency(args)
+    experiment_throughput(args)
 
 
 if __name__ == "__main__":

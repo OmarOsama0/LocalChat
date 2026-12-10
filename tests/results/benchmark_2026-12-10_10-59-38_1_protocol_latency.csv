@@ -1,0 +1,3 @@
+condition,n,lost,mean_ms,median_ms,min_ms,max_ms,stdev_ms
+"private, socket",20,0,13.6,13.3,8.0,22.2,3.7
+"private, http",20,0,211.3,211.1,44.3,474.2,112.6

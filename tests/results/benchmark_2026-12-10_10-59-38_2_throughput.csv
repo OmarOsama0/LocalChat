@@ -1,0 +1,7 @@
+condition,messages,delivered,lost,seconds,msgs_per_s
+"socket, 2 clients",40,40,0,0.26,151.1
+"socket, 4 clients",80,80,0,0.51,157.5
+"socket, 8 clients",160,160,0,1.11,144.4
+"http, 2 clients",40,40,0,0.6,66.7
+"http, 4 clients",80,80,0,1.1,72.5
+"http, 8 clients",160,160,0,1.66,96.3

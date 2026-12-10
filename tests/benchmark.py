@@ -15,11 +15,16 @@ Experiment 3: latency of a private message vs a group message (group of 3)
 """
 
 import argparse
+import csv
+import json
+import platform
 import random
 import statistics
 import threading
 import time
 import uuid
+from datetime import datetime
+from pathlib import Path
 
 import requests
 import socketio
@@ -131,12 +136,47 @@ def summary(name, samples_ms, lost):
         "min_ms": round(min(samples_ms), 1),
         "max_ms": round(max(samples_ms), 1),
         "stdev_ms": round(statistics.stdev(samples_ms), 1) if len(samples_ms) > 1 else 0.0,
+        "_samples_ms": [round(s, 2) for s in samples_ms],   # raw values, saved to JSON only
     }
+
+
+def table_columns(rows):
+    # keys starting with "_" (raw samples) are kept out of tables and CSV
+    return [k for k in dict.fromkeys(key for row in rows for key in row) if not k.startswith("_")]
+
+
+def save_results(args, results):
+    """Write the setup and every experiment to tests/results/ (JSON with raw
+    samples, plus one CSV table per experiment)."""
+    out_dir = Path(__file__).resolve().parent / "results"
+    out_dir.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    setup = {
+        "date": datetime.now().isoformat(timespec="seconds"),
+        "server": args.base,
+        "label": args.label,
+        "messages_per_condition": args.n,
+        "message_size_chars": args.size,
+        "client_counts": args.clients,
+        "http_poll_interval_s": POLL_INTERVAL,
+        "client_machine": f"{platform.system()} {platform.release()}, Python {platform.python_version()}",
+    }
+    json_path = out_dir / f"benchmark_{stamp}.json"
+    json_path.write_text(json.dumps({"setup": setup, "results": results}, indent=2), encoding="utf-8")
+
+    for name, rows in results.items():
+        columns = table_columns(rows)
+        with open(out_dir / f"benchmark_{stamp}_{name}.csv", "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+    print(f"\nSaved to {json_path} (+ one CSV per experiment)")
 
 
 def print_table(title, rows):
     print(f"\n{title}")
-    columns = list(dict.fromkeys(key for row in rows for key in row))
+    columns = table_columns(rows)
     print("| " + " | ".join(columns) + " |")
     print("|" + "---|" * len(columns))
     for row in rows:
@@ -272,9 +312,14 @@ def main():
     args.clients = [int(k) for k in args.clients.split(",")]
 
     print(f"Server {args.base}, {args.n} messages per condition, {args.size} characters each")
-    experiment_protocol_latency(args)
-    experiment_throughput(args)
-    experiment_group_latency(args)
+    if args.label:
+        print(f"Setup: {args.label}")
+    results = {
+        "1_protocol_latency": experiment_protocol_latency(args),
+        "2_throughput": experiment_throughput(args),
+        "3_group_latency": experiment_group_latency(args),
+    }
+    save_results(args, results)
 
 
 if __name__ == "__main__":

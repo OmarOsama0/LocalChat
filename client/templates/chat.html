@@ -20,9 +20,20 @@
   </header>
 
   <main class="chat-layout">
-    <aside class="sidebar">
+        <aside class="sidebar">
       <h2>Users</h2>
       <ul id="user-list"></ul>
+
+      <h2>Groups</h2>
+      <ul id="group-list"></ul>
+
+      <details id="new-group">
+        <summary>New group</summary>
+        <input id="group-name" type="text" placeholder="Group name" maxlength="50">
+        <div id="member-choices"></div>
+        <button id="create-group-btn">Create group</button>
+        <p id="group-error" class="error"></p>
+      </details>
     </aside>
 
     <section class="conversation">

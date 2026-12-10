@@ -18,6 +18,7 @@ The server listens on 0.0.0.0:5000. Open `http://localhost:5000`, or from a phon
 - `server/` app, auth, database, shared messaging logic, metrics
 - `protocols/` Socket.IO and HTTP protocol handlers
 - `client/` pages and static files
+- **Report:** See `docs/LocalChat System Report.pdf` for the 3-page system report, protocol details, and performance evaluation.
 
 ## Setup from scratch (Windows)
 1. Install Python 3 from python.org (tick "Add python.exe to PATH").
@@ -86,9 +87,10 @@ Rules:
 - One HTTP request carries one message, so messages are never merged or split. JSON keeps quotes, `\n`, `\t`, backslashes and Arabic text unchanged.
 
 ## Group chat
-- Create a group with `POST /api/groups`, picking at least 2 other users. The creator is always a member, so a group has at least 3 members.
-- Code: `server/groups.py` (validation and listing), `protocols/http_protocol.py` (endpoints). The group UI is part of the client.
-- Design: each group message is stored once with its `group_id`. The `group_members` table decides who sees it, so only members get it. Missed group messages come back through the same `sync_id` cursor as private messages, so an offline member gets each one exactly once.
+- Create a group with `POST /api/groups` from the chat UI by entering a group name and selecting at least 2 other users. The creator is always a member, so a group has at least 3 members.
+- Send group messages over either Socket.IO (`send_message`) or HTTP polling (`POST /api/messages`) with `group_id` set and `receiver_id` omitted/null; all members receive them.
+- Code: `server/groups.py` (validation and listing), `protocols/http_protocol.py` (endpoints), and `client/static/chat.js` (group UI, rendering, and a 5-second `GET /api/groups` refresh).
+- Design: each group message is stored once with its `group_id`. The `group_members` table decides who sees it, so only members get it. Missed group messages come back through the same `sync_id` cursor as private messages, so an offline member gets each one once without duplicates.
 - Group messages have `receiver_id = null` and only show in their group's chat, never in one-to-one chats.
 - Known limits: members are fixed at creation (no adding, leaving or removing).
 

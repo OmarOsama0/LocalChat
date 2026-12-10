@@ -11,6 +11,7 @@ messages that never arrive are counted as lost, not left out silently.
 
 Experiment 1: latency of a private message, HTTP polling vs Socket.IO
 Experiment 2: throughput with 2, 4 and 8 clients sending at the same time
+Experiment 3: latency of a private message vs a group message (group of 3)
 """
 
 import argparse
@@ -234,6 +235,30 @@ def experiment_throughput(args):
     return rows
 
 
+def experiment_group_latency(args):
+    """Same sender, same protocol: private message to B vs group message to B and C.
+    Group latency is the time until the last member received the message."""
+    rows = []
+    for protocol in ("socket", "http"):
+        a, b, c = TestUser(args.base, "ga"), TestUser(args.base, "gb"), TestUser(args.base, "gc")
+        response = a.http.post(f"{args.base}/api/groups",
+                               json={"group_name": "bench group", "member_ids": [b.user_id, c.user_id]})
+        group_id = response.json()["group"]["group_id"]
+        for user in (a, b, c):
+            user.start(protocol)
+        time.sleep(1)
+
+        samples, lost = measure_latency(a, [b], protocol, args, {"receiver_id": b.user_id})
+        rows.append(summary(f"private, {protocol}", samples, lost))
+        samples, lost = measure_latency(a, [b, c], protocol, args, {"group_id": group_id})
+        rows.append(summary(f"group of 3, {protocol}", samples, lost))
+
+        for user in (a, b, c):
+            user.close()
+    print_table("Experiment 3: private vs group message latency", rows)
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description="LocalChat performance experiments")
     parser.add_argument("--base", default="http://127.0.0.1:5000", help="server address")
@@ -249,6 +274,7 @@ def main():
     print(f"Server {args.base}, {args.n} messages per condition, {args.size} characters each")
     experiment_protocol_latency(args)
     experiment_throughput(args)
+    experiment_group_latency(args)
 
 
 if __name__ == "__main__":

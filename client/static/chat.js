@@ -5,8 +5,7 @@ const messagesById = new Map();   // message_id -> message (prevents duplicates)
 
 let protocol = "http";
 let socket = null;
-let pollTimer = null;
-let polling = false;
+let poller = null;   // HTTP polling loop from polling.js
 
 function makeId() {
   if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -102,38 +101,24 @@ function render() {
   box.scrollTop = box.scrollHeight;
 }
 
-/* ---------- protocol 2: HTTP polling ---------- */
-
-async function pollOnce() {
-  if (polling) return;
-  polling = true;
-  try {
-    const response = await fetch("/api/messages?since=" + lastSyncId);
-    if (response.ok) {
-      const data = await response.json();
-      if (data.success) {
-        const added = addMessages(data.messages);
-        advanceCursor(data.messages);
-        if (added) render();
-        setStatus("polling");
-      }
-    } else {
-      setStatus("server error");
-    }
-  } catch (err) {
-    setStatus("offline, retrying");   // the next tick tries again
-  }
-  polling = false;
-}
+/* ---------- protocol 2: HTTP polling (loop lives in polling.js) ---------- */
 
 function startHttp() {
-  pollOnce();
-  pollTimer = setInterval(pollOnce, 500);
+  poller = createPoller({
+    getCursor: () => lastSyncId,
+    onMessages: (list) => {
+      const added = addMessages(list);
+      advanceCursor(list);
+      if (added) render();
+    },
+    onStatus: setStatus
+  });
+  poller.start();
 }
 
 function stopHttp() {
-  if (pollTimer !== null) clearInterval(pollTimer);
-  pollTimer = null;
+  if (poller !== null) poller.stop();
+  poller = null;
 }
 
 /* ---------- protocol 1: Socket.IO ---------- */
@@ -222,22 +207,14 @@ async function sendMessage() {
     return;
   }
 
-  try {
-    const response = await fetch("/api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await response.json();
-    if (response.ok && data.success) {
-      addMessages([data.message]);
-      input.value = "";
-      render();
-    } else {
-      errorBox.textContent = data.error || "Could not send";
-    }
-  } catch (err) {
-    errorBox.textContent = "Cannot reach the server";
+  // HTTP: polling.js retries with the same message_id if the network drops
+  const result = await httpSendMessage(payload);
+  if (result.ok) {
+    addMessages([result.message]);
+    input.value = "";
+    render();
+  } else {
+    errorBox.textContent = result.error;
   }
 }
 

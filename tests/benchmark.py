@@ -1,0 +1,192 @@
+"""Performance experiments (Student 4).
+
+Start the server first, then run from the repo root:
+    python -m tests.benchmark
+    python -m tests.benchmark --base http://192.168.1.10:5000 --label "laptop 2, 5 m from router"
+
+Every test client runs inside this one script, so send and arrival times are
+read from the same clock (time.perf_counter) and no clock sync is needed.
+Nothing is estimated: every number printed is measured in this run, and
+messages that never arrive are counted as lost, not left out silently.
+
+Experiment 1: latency of a private message, HTTP polling vs Socket.IO
+"""
+
+import argparse
+import random
+import statistics
+import threading
+import time
+import uuid
+
+import requests
+import socketio
+
+POLL_INTERVAL = 0.5     # same as polling.js
+ARRIVAL_TIMEOUT = 5.0   # a message not delivered within this is counted as lost
+
+
+def make_content(size, i):
+    text = f"msg {i} "
+    return text + "x" * max(size - len(text), 0)
+
+
+class TestUser:
+    """One registered, logged-in user that can send and receive over either protocol."""
+
+    def __init__(self, base, prefix):
+        self.base = base
+        self.http = requests.Session()
+        name = f"bench_{prefix}_{uuid.uuid4().hex[:6]}"
+        self.http.post(f"{base}/api/register", json={"username": name, "password": "bench-pw"})
+        login = self.http.post(f"{base}/api/login", json={"username": name, "password": "bench-pw"})
+        self.user_id = login.json()["user"]["user_id"]
+
+        self.arrivals = {}                  # message_id -> arrival time
+        self.cond = threading.Condition()
+        self.sio = None
+        self.polling = False
+        self.poll_thread = None
+
+    def _arrived(self, message):
+        with self.cond:
+            self.arrivals.setdefault(message["message_id"], time.perf_counter())
+            self.cond.notify_all()
+
+    def wait_for(self, message_id, timeout=ARRIVAL_TIMEOUT):
+        deadline = time.perf_counter() + timeout
+        with self.cond:
+            while message_id not in self.arrivals:
+                left = deadline - time.perf_counter()
+                if left <= 0:
+                    return None
+                self.cond.wait(left)
+            return self.arrivals[message_id]
+
+    # --- Socket.IO ---
+    def connect_socket(self):
+        self.sio = socketio.Client()
+        self.sio.on("new_message", self._arrived)
+        cookie = "; ".join(f"{c.name}={c.value}" for c in self.http.cookies)
+        self.sio.connect(self.base, headers={"Cookie": cookie}, transports=["websocket"])
+
+    def send_socket(self, payload):
+        ack = self.sio.call("send_message", payload, timeout=ARRIVAL_TIMEOUT)
+        return bool(ack and ack.get("ok"))
+
+    # --- HTTP polling (same loop as polling.js: next poll only after the last one ends) ---
+    def _poll_loop(self):
+        cursor = max([m["sync_id"] for m in self._get_messages(0)], default=0)
+        while self.polling:
+            try:
+                for message in self._get_messages(cursor):
+                    self._arrived(message)
+                    cursor = max(cursor, message["sync_id"])
+            except requests.RequestException:
+                pass
+            time.sleep(POLL_INTERVAL)
+
+    def _get_messages(self, since):
+        response = self.http.get(f"{self.base}/api/messages", params={"since": since}, timeout=ARRIVAL_TIMEOUT)
+        return response.json()["messages"]
+
+    def start_polling(self):
+        self.polling = True
+        self.poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
+        self.poll_thread.start()
+
+    def send_http(self, payload):
+        response = self.http.post(f"{self.base}/api/messages", json=payload, timeout=ARRIVAL_TIMEOUT)
+        return response.status_code in (200, 201)
+
+    # --- shared ---
+    def start(self, protocol):
+        if protocol == "socket":
+            self.connect_socket()
+        else:
+            self.start_polling()
+
+    def send(self, protocol, payload):
+        return self.send_socket(payload) if protocol == "socket" else self.send_http(payload)
+
+    def close(self):
+        self.polling = False
+        if self.poll_thread is not None:
+            self.poll_thread.join(timeout=ARRIVAL_TIMEOUT)
+        if self.sio is not None and self.sio.connected:
+            self.sio.disconnect()
+
+
+def summary(name, samples_ms, lost):
+    if not samples_ms:
+        return {"condition": name, "n": 0, "lost": lost}
+    return {
+        "condition": name,
+        "n": len(samples_ms),
+        "lost": lost,
+        "mean_ms": round(statistics.mean(samples_ms), 1),
+        "median_ms": round(statistics.median(samples_ms), 1),
+        "min_ms": round(min(samples_ms), 1),
+        "max_ms": round(max(samples_ms), 1),
+        "stdev_ms": round(statistics.stdev(samples_ms), 1) if len(samples_ms) > 1 else 0.0,
+    }
+
+
+def print_table(title, rows):
+    print(f"\n{title}")
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    print("| " + " | ".join(columns) + " |")
+    print("|" + "---|" * len(columns))
+    for row in rows:
+        print("| " + " | ".join(str(row.get(c, "")) for c in columns) + " |")
+
+
+def measure_latency(sender, receivers, protocol, args, target):
+    """Send args.n messages, return (latencies in ms, lost count).
+    With several receivers the latency is the time until the LAST one got it."""
+    samples, lost = [], 0
+    for i in range(args.n):
+        payload = {"message_id": uuid.uuid4().hex, "content": make_content(args.size, i), **target}
+        start = time.perf_counter()
+        sender.send(protocol, payload)
+        arrivals = [r.wait_for(payload["message_id"]) for r in receivers]
+        if None in arrivals:
+            lost += 1
+        else:
+            samples.append((max(arrivals) - start) * 1000)
+        # random gap so HTTP sends do not line up with the 500 ms poll cycle
+        time.sleep(random.uniform(0.2, 0.6))
+    return samples, lost
+
+
+def experiment_protocol_latency(args):
+    rows = []
+    for protocol in ("socket", "http"):
+        a, b = TestUser(args.base, "a"), TestUser(args.base, "b")
+        a.start(protocol)
+        b.start(protocol)
+        time.sleep(1)   # let the connection / first poll settle
+        samples, lost = measure_latency(a, [b], protocol, args, {"receiver_id": b.user_id})
+        a.close()
+        b.close()
+        rows.append(summary(f"private, {protocol}", samples, lost))
+    print_table("Experiment 1: private message latency, Socket.IO vs HTTP polling", rows)
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description="LocalChat performance experiments")
+    parser.add_argument("--base", default="http://127.0.0.1:5000", help="server address")
+    parser.add_argument("--n", type=int, default=20, help="messages per condition (at least 10)")
+    parser.add_argument("--size", type=int, default=100, help="message size in characters")
+    parser.add_argument("--label", default="", help="setup note, e.g. distance from the router")
+    args = parser.parse_args()
+    if args.n < 10:
+        parser.error("--n must be at least 10")
+
+    print(f"Server {args.base}, {args.n} messages per condition, {args.size} characters each")
+    experiment_protocol_latency(args)
+
+
+if __name__ == "__main__":
+    main()

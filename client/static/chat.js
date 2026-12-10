@@ -207,22 +207,14 @@ async function sendMessage() {
     return;
   }
 
-  try {
-    const response = await fetch("/api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const data = await response.json();
-    if (response.ok && data.success) {
-      addMessages([data.message]);
-      input.value = "";
-      render();
-    } else {
-      errorBox.textContent = data.error || "Could not send";
-    }
-  } catch (err) {
-    errorBox.textContent = "Cannot reach the server";
+  // HTTP: polling.js retries with the same message_id if the network drops
+  const result = await httpSendMessage(payload);
+  if (result.ok) {
+    addMessages([result.message]);
+    input.value = "";
+    render();
+  } else {
+    errorBox.textContent = result.error;
   }
 }
 

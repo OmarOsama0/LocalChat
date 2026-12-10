@@ -15,6 +15,7 @@
 const POLL_INTERVAL_MS = 500;
 const REQUEST_TIMEOUT_MS = 5000;
 const MAX_BACKOFF_MS = 2000;
+const SEND_ATTEMPTS = 3;
 
 async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController();
@@ -67,4 +68,36 @@ function createPoller(options) {
       timer = null;
     }
   };
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/* Send one message with POST /api/messages.
+   If the network fails we cannot know whether the server saved it, so we retry
+   with the SAME message_id. The server stores a message_id only once, so a
+   retry can never create a duplicate. A clear "no" from the server (4xx) is
+   not retried. Returns { ok: true, message } or { ok: false, error }. */
+async function httpSendMessage(payload) {
+  for (let attempt = 1; attempt <= SEND_ATTEMPTS; attempt++) {
+    try {
+      const response = await fetchWithTimeout("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (response.status === 401) {
+        window.location.href = "/login";
+        return { ok: false, error: "Not authenticated" };
+      }
+      const data = await response.json();
+      if (response.ok && data.success) return { ok: true, message: data.message };
+      if (response.status < 500) return { ok: false, error: data.error || "Could not send" };
+    } catch (err) {
+      // network error, timeout or a non-JSON reply: try again below
+    }
+    if (attempt < SEND_ATTEMPTS) await sleep(500 * attempt);
+  }
+  return { ok: false, error: "Cannot reach the server" };
 }

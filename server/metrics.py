@@ -3,7 +3,7 @@ import time
 from collections import deque
 
 WINDOW_SECONDS = 1.0
-HTTP_CLIENT_TIMEOUT = 10.0
+HTTP_CLIENT_TIMEOUT = 5.0   # HTTP clients poll every 0.5-2 s, so 5 s without a poll means gone
 
 _lock = threading.Lock()
 _socket_sids = set()
